@@ -613,11 +613,23 @@ def git_commit_and_push(repo_url: str, branch: str, files: Dict[str, str], commi
 
     tmpdir = None
     try:
+        # A failed branch-specific clone can leave a partially initialized
+        # repository (including .git) behind. Never retry a clone into that
+        # same directory: Dulwich will fail with "File exists: .../.git".
         tmpdir = tempfile.mkdtemp(prefix="ai-agent-git-")
         try:
             porcelain.clone(auth_url, tmpdir, branch=branch.encode())
-        except Exception:
-            porcelain.clone(auth_url, tmpdir)
+        except Exception as branch_clone_error:
+            # Start the fallback clone in a completely fresh directory.
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            tmpdir = tempfile.mkdtemp(prefix="ai-agent-git-")
+            try:
+                porcelain.clone(auth_url, tmpdir)
+            except Exception as fallback_clone_error:
+                raise RuntimeError(
+                    f"Unable to clone repository (requested branch '{branch}'): "
+                    f"{fallback_clone_error}"
+                ) from branch_clone_error
 
         repo = DulwichRepo(tmpdir)
         branch_ref = f"refs/heads/{branch}".encode()
