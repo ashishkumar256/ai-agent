@@ -5,13 +5,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/home/agent
 
 WORKDIR /app
-COPY requirements.txt ./
-RUN pip install --no-cache-dir --no-compile -r requirements.txt \
-    && groupadd --system agent \
-    && useradd --system --gid agent --create-home --home-dir /home/agent agent \
-    && chown -R agent:agent /home/agent
 
-COPY --chown=agent:agent k8s_agent.py ./
-USER agent
+COPY requirements.txt ./
+
+RUN groupadd --system --gid 10001 agent \
+    && useradd --system --uid 10001 --gid 10001 \
+       --no-create-home --home-dir /home/agent agent
+
+COPY --chown=0:0 k8s_agent.py ./
+
+RUN chmod 0444 /app/k8s_agent.py \
+    && chmod 0755 /app
+
+USER 10001:10001
 
 CMD ["python", "-u", "k8s_agent.py"]
