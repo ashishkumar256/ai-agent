@@ -8,7 +8,8 @@ WORKDIR /app
 
 COPY requirements.txt ./
 
-RUN groupadd --system --gid 10001 agent \
+RUN pip install --no-cache-dir --no-compile -r requirements.txt \
+    && groupadd --system --gid 10001 agent \
     && useradd --system --uid 10001 --gid 10001 \
        --no-create-home --home-dir /home/agent agent
 
