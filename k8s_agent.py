@@ -611,18 +611,20 @@ def git_commit_and_push(repo_url: str, branch: str, files: Dict[str, str], commi
     if not token:
         return {"success": False, "error": f"{provider.upper()}_TOKEN is not set"}
 
+    tmp_parent = None
     tmpdir = None
     try:
-        # A failed branch-specific clone can leave a partially initialized
-        # repository (including .git) behind. Never retry a clone into that
-        # same directory: Dulwich will fail with "File exists: .../.git".
-        tmpdir = tempfile.mkdtemp(prefix="ai-agent-git-")
+        # Dulwich expects the clone target itself not to exist. mkdtemp()
+        # creates its directory, so clone into a non-existent child path.
+        tmp_parent = tempfile.mkdtemp(prefix="ai-agent-git-")
+        tmpdir = os.path.join(tmp_parent, "repo")
         try:
             porcelain.clone(auth_url, tmpdir, branch=branch.encode())
         except Exception as branch_clone_error:
-            # Start the fallback clone in a completely fresh directory.
-            shutil.rmtree(tmpdir, ignore_errors=True)
-            tmpdir = tempfile.mkdtemp(prefix="ai-agent-git-")
+            # Retry from a new, non-existent target after a failed clone.
+            shutil.rmtree(tmp_parent, ignore_errors=True)
+            tmp_parent = tempfile.mkdtemp(prefix="ai-agent-git-")
+            tmpdir = os.path.join(tmp_parent, "repo")
             try:
                 porcelain.clone(auth_url, tmpdir)
             except Exception as fallback_clone_error:
@@ -684,9 +686,17 @@ def confirm_tool_call(name: str, args: Dict[str, Any]) -> bool:
         print(args.get("yaml_content", "<missing yaml_content>"))
         if args.get("namespace"):
             print(f"Namespace: {args['namespace']}")
+    elif name == "git_commit_and_push":
+        print("\\nGit push preview:")
+        print(f"Repository: {args.get('repo_url', '<missing>')}")
+        print(f"Branch: {args.get('branch', '<missing>')}")
+        print(f"Commit message: {args.get('commit_message', '<missing>')}")
+        print("Files:")
+        for filename in sorted((args.get("files") or {}).keys()):
+            print(f"  - {filename}")
     else:
         if args:
-            print("\nOperation details:")
+            print("\\nOperation details:")
             print(json.dumps(args, indent=2))
 
     try:
